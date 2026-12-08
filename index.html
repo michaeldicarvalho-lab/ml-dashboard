@@ -2428,7 +2428,12 @@ const NOT_NAME_GLOBAL = new RegExp([
 // SANITIZADOR DE NOMES — limpa dados ruins que possam estar no Firebase (escritos por parser antigo)
 // Aplica nas listas de drivers SEMPRE antes de renderizar.
 function sanitizeDriversNames(driversArr) {
-  if (!driversArr || !Array.isArray(driversArr)) return driversArr;
+  if (!driversArr) return [];
+  // Firebase RTDB pode devolver array como objeto {0:{},1:{}} — normaliza
+  if (!Array.isArray(driversArr)) {
+    if (typeof driversArr === 'object') driversArr = Object.values(driversArr);
+    else return [];
+  }
   let cleaned = 0;
   driversArr.forEach(d => {
     if (d && d.nome && NOT_NAME_GLOBAL.test(d.nome)) {
@@ -4166,6 +4171,11 @@ const opState = OPERATIONS.reduce((acc, op) => {
 
 function switchOperation(op, btn) {
   if (op === currentOperation) return;
+
+  // Defesa contra drivers vindo como objeto do Firebase (RTDB converte array esparso)
+  if (!Array.isArray(drivers)) drivers = drivers && typeof drivers === 'object' ? Object.values(drivers) : [];
+  if (!Array.isArray(snapshots)) snapshots = snapshots && typeof snapshots === 'object' ? Object.values(snapshots) : [];
+  if (!Array.isArray(pausedRoutes)) pausedRoutes = pausedRoutes && typeof pausedRoutes === 'object' ? Object.values(pausedRoutes) : [];
 
   // Salvar estado da op anterior — pular se vinha do modo GERAL (não há op "real")
   if (currentOperation !== 'GERAL' && opState[currentOperation]) {
