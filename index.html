@@ -2470,9 +2470,11 @@ function parseText(raw){
   // Código da rota: letras+dígitos+_-, 2 a 20 chars; OU 2-6 dígitos puros
   const CODE     = '(?:[A-Za-z][A-Za-z0-9_\\-]{1,19}|\\d{2,6})';
   const SEP      = '\\s*[·•\\-—\\|]\\s*';
-  const HDR        = new RegExp('^(?:Rota\\s+#\\d+|' + CODE + SEP + '#\\d+)', 'i');
+  const HDR_UNPLANNED_RE = /^Rota\s+n[aã]o\s+planejada\s*$/i;
+  const HDR        = new RegExp('^(?:Rota\\s+#\\d+|Rota\\s+n[aã]o\\s+planejada\\s*$|' + CODE + SEP + '#\\d+)', 'i');
   const HDR_NORMAL = new RegExp('^(' + CODE + ')' + SEP + '#(\\d+)', 'im');
   const HDR_AMBU   = /^Rota\s+#(\d+)/im;
+  const HDR_UNPLANNED = /^Rota\s+n[aã]o\s+planejada\s*$/im;
   const CHEVRON = /^CHEVRON_/i;
 
   // Telemetria do parser — mostra quantos blocos foram processados/descartados
@@ -2517,16 +2519,18 @@ function parseText(raw){
     parseStats.blocksFound++;
     const block = bLines.join('\n');
 
-    // Tenta primeiro o formato normal "CODE · #ID"; se falhar, tenta o formato ambulância "Rota #ID"
+    // Tenta formato normal "CODE · #ID", depois ambulância "Rota #ID", depois "Rota não planejada"
     let hdr = block.match(HDR_NORMAL);
     let isAmbuRoute = false;
+    let isUnplanned = false;
     let rotaRaw, id;
     if (hdr) {
       rotaRaw = hdr[1].toUpperCase().replace(/\s+/g,''); // normaliza — H7_AM1, h7_am1 → H7_AM1
       id      = hdr[2];
     } else {
       const hdrA = block.match(HDR_AMBU);
-      if (!hdrA) {
+      const hdrU = block.match(HDR_UNPLANNED);
+      if (!hdrA && !hdrU) {
         // DESCARTOU bloco — registra motivo
         parseStats.blocksDiscarded++;
         const first3 = bLines.slice(0, 3).join(' | ');
@@ -2534,11 +2538,19 @@ function parseText(raw){
         console.warn('[parseText] Bloco descartado (sem header reconhecível):', first3);
         continue;
       }
-      isAmbuRoute = true;
-      id = hdrA[1];
-      // Tenta extrair o código da rota da próxima linha (SDD-XXXXXX · Utilitários SDD) — aceita _ e - no código
-      const sddM = block.match(/^([A-Z]+[-_][A-Za-z0-9]+)\s*[·•\-—\|]/m);
-      rotaRaw = sddM ? sddM[1].toUpperCase() : ('AMBU-' + id.slice(-4));
+      if (hdrA) {
+        isAmbuRoute = true;
+        id = hdrA[1];
+      } else {
+        isUnplanned = true;
+        id = ''; // sem ID — rota não planejada
+      }
+      // Tenta extrair a placa da próxima linha (PLACA·Vehicle) — formato comum tanto em ambulância quanto em não planejada
+      const placaM = block.match(/^([A-Z]{3}[0-9][A-Z0-9][0-9]{2})\s*[·•\-—\|]/m);
+      const sddM   = block.match(/^([A-Z]+[-_][A-Za-z0-9]+)\s*[·•\-—\|]/m);
+      if (placaM) rotaRaw = (isUnplanned ? 'UNP-' : 'AMBU-') + placaM[1];
+      else if (sddM) rotaRaw = sddM[1].toUpperCase();
+      else rotaRaw = (isUnplanned ? 'UNP-' : 'AMBU-') + (id ? id.slice(-4) : Math.random().toString(36).slice(2,6).toUpperCase());
     }
     const isNexRoute = /^\d{2,4}$/.test(rotaRaw);
 
