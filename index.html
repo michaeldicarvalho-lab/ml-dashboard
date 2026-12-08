@@ -2434,6 +2434,8 @@ function sanitizeDriversNames(driversArr) {
     if (typeof driversArr === 'object') driversArr = Object.values(driversArr);
     else return [];
   }
+  // Remove entradas inválidas (null, undefined, números soltos, strings) que podem vir de arrays esparsos
+  driversArr = driversArr.filter(d => d && typeof d === 'object' && (d.rota || d.id));
   let cleaned = 0;
   driversArr.forEach(d => {
     if (d && d.nome && NOT_NAME_GLOBAL.test(d.nome)) {
@@ -3420,14 +3422,17 @@ function copyOvText() {
 }
 
 function updateKPIs(){
-  const total=drivers.reduce((s,d)=>s+d.spr,0);
-  const ok=drivers.reduce((s,d)=>s+d.ok,0);
-  const pend=drivers.reduce((s,d)=>s+d.pend,0);
-  const fail=drivers.reduce((s,d)=>s+d.fail,0);
-  const alerts=drivers.filter(d=>d.atrasada||d.fechando||d.foraArea>0||d.ambu||(extras[d.rota]&&extras[d.rota].pnr)).length;
-  const conc=drivers.filter(d=>d.status==='Concluída').length;
-  const and=drivers.filter(d=>d.status==='Em andamento').length;
-  set('k-rotas',drivers.length);set('k-pacotes',total.toLocaleString('pt-BR'));
+  // Filtra apenas drivers válidos (objetos com rota) antes de somar
+  const valid = drivers.filter(d => d && typeof d === 'object' && d.rota);
+  const n = v => Number.isFinite(+v) ? +v : 0;
+  const total=valid.reduce((s,d)=>s+n(d.spr),0);
+  const ok=valid.reduce((s,d)=>s+n(d.ok),0);
+  const pend=valid.reduce((s,d)=>s+n(d.pend),0);
+  const fail=valid.reduce((s,d)=>s+n(d.fail),0);
+  const alerts=valid.filter(d=>d.atrasada||d.fechando||d.foraArea>0||d.ambu||(extras[d.rota]&&extras[d.rota].pnr)).length;
+  const conc=valid.filter(d=>d.status==='Concluída').length;
+  const and=valid.filter(d=>d.status==='Em andamento').length;
+  set('k-rotas',valid.length);set('k-pacotes',total.toLocaleString('pt-BR'));
   set('k-ok',ok.toLocaleString('pt-BR'));set('k-ok-pct',total>0?(ok/total*100).toFixed(1)+'% do total':'—');
   set('k-pend',pend.toLocaleString('pt-BR'));set('k-pend-pct',total>0?(pend/total*100).toFixed(1)+'% do total':'—');
   set('k-fail',fail.toLocaleString('pt-BR'));set('k-fail-pct',total>0?(fail/total*100).toFixed(1)+'% do total':'—');
